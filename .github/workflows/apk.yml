@@ -9,18 +9,23 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
     steps:
       - uses: actions/checkout@v5
       - run: unzip -o TxecaMegas.zip
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v5
-        with: { gradle-version: "8.9" }
-      - shell: bash
-        run: gradle -p TxecaMegas :app:assembleDebug 2>&1 | tee build.log
+        with: { gradle-version: "8.13" }
       - run: |
-          cp TxecaMegas/app/build/outputs/apk/debug/app-debug.apk TxecaMegas.apk
-          gh release create "v${{ github.run_number }}" TxecaMegas.apk --title "Txeca Megas" --notes "APK de teste"
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+      - shell: bash
+        run: gradle -p TxecaMegas :app:bundleRelease :app:assembleRelease 2>&1 | tee build.log
+      - run: |
+          cp TxecaMegas/app/build/outputs/bundle/release/app-release.aab TxecaMegas.aab
+          cp TxecaMegas/app/build/outputs/apk/release/app-release.apk TxecaMegas.apk
+          gh release create "v${{ github.run_number }}" TxecaMegas.aab TxecaMegas.apk --title "Txeca Megas 1.0" --notes "Versao de loja"
       - if: failure()
         run: |
           tail -n 80 build.log > erro.log
