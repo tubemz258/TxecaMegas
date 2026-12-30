@@ -2,6 +2,7 @@ name: APK
 on:
   push:
     paths-ignore: [erro.log]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -9,19 +10,27 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
     steps:
       - uses: actions/checkout@v5
-      - run: unzip -o TxecaMegas.zip
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v5
         with: { gradle-version: "8.13" }
-      - run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/upload.jks"
+      - name: Chave
+        shell: bash
+        env:
+          B64: ${{ secrets.KEYSTORE_BASE64 }}
+          SENHA: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          S=$(printf '%s' "$SENHA" | tr -d '[:space:]')
+          printf '%s' "$B64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/upload.jks" 2> build.log || { echo "ERRO: KEYSTORE_BASE64 mal colado" >> build.log; exit 1; }
+          keytool -list -keystore "$RUNNER_TEMP/upload.jks" -storepass "$S" -alias upload >> build.log 2>&1 || { echo "ERRO: chave ou palavra-passe erradas" >> build.log; exit 1; }
           echo "KEYSTORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=$S" >> "$GITHUB_ENV"
       - shell: bash
-        run: gradle -p TxecaMegas :app:bundleRelease :app:assembleRelease 2>&1 | tee build.log
+        run: |
+          unzip -o TxecaMegas.zip
+          gradle -p TxecaMegas :app:bundleRelease :app:assembleRelease 2>&1 | tee build.log
       - run: |
           cp TxecaMegas/app/build/outputs/bundle/release/app-release.aab TxecaMegas.aab
           cp TxecaMegas/app/build/outputs/apk/release/app-release.apk TxecaMegas.apk
